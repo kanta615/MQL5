@@ -2,6 +2,18 @@
 //|                              Dokakotsu_Risk-Reward Ratio 20.mq5      |
 //|   DokaKotsu Risk-Reward Ratio(旧 Dokakotsu_Dow_Indicator_v1)     |
 //+------------------------------------------------------------------+
+//| ■ 修正日: 2026-11-30(2回目)  修正内容(損切の線に、H1・H4の直近フラクタルの線(画面の「H1 抵抗 3665.80」など)も使えるようにする)(v2.19)
+//|   田島さんご指示。22:22に3689.47を損切に使っていたが、画面に引かれている H1 抵抗 3665.80 を損切の線にしたい。
+//|   原因: フラクタルの線(MSR)は「重要な水平線」とは別で、RRの候補に入っていなかった。
+//|   新input InpRrLossUseMsr(既定true)/InpRrMsrStars(既定3。パネルに出す★の数。判定には使わない=損切の線の選び方は「現在値に一番近い線」)。
+//|   損切側だけ、重要な水平線(★InpRrLossMinStars以上)と、表示中のフラクタルの線(最新の抵抗・支持)を合わせ、現在値に一番近い線を使う。利益目標は従来どおり。
+//|   ※RRの計算の変更はこのインジのみ。表示される線は変わらない。
+//|
+//| ■ 修正日: 2026-11-30  修正内容(損切の線に、★の小さい(重要度の低い)水平線も使えるようにする)(v2.18)
+//|   田島さんご指示。損切を3687(上の★の大きい線)に置いたためRRが足りず入れなかった。もう少し小さい水平線3665を損切にしたい。
+//|   新input InpRrLossMinStars(既定1)。損切の線は、★がこの数以上の線のうち「現在値に一番近い線」を使う(勝ちの線は従来どおり InpRrMinStars=2以上)。
+//|   既定1=★1の線も損切に使う。以前と同じにするなら2。ロジックはこのインジのみ(他は表示のみ)。※線が一覧に無い時(点数が InpMinScore 未満・InpImpLineMax で切れた)は、それらを下げる/増やす。
+//|
 //| ■ 修正日: 2026-11-26(4回目)  修正内容(パネルの位置・色・改行)(v2.17)
 //|   田島さんご指示。①パネルの表示位置(InpPanelY)を800→805に。②「現実的な候補はありません」の色(InpNoCandColor)をダークレッド→レッドに。③「DK Risk-Reward Ratio」のあとで改行し、2行目を「現在値 … 表示：買いのみ(長期足が上昇のため)」に。計算・判定の変更なし。
 //|
@@ -310,7 +322,7 @@
 //|   グローバル変数 YDS_*_<チャートID> で公開する(EAはそれを読むだけ)。 |
 //+------------------------------------------------------------------+
 #property copyright "DokaKotsu Risk-Reward Ratio (formerly Dokakotsu_Dow_Indicator / Yosuga Dow)"
-#property version   "2.17"
+#property version   "2.19"
 #property description "DokaKotsu Risk-Reward Ratio: 上位足の重要な水平線から、勝ち・負けの線を組み合わせたRR候補(RR1・RR2…)を高い順に表示。矢印は任意(既定は非表示)"
 #property indicator_chart_window
 #property indicator_buffers 16
@@ -447,6 +459,9 @@ input int    InpMaxLabels   = 30;           // RR・SL/TPを表示する直近�
 input bool   InpShowPanel   = true;         // 左上の情報パネル
 input int    InpPanelY       = 805;          // パネルの表示位置: 画面の上からのピクセル(既定805。★2026-11-26: 800→805。以前は20)
 input int    InpPanelRowH    = 24;           // パネルの行の間隔(ピクセル)。従来は16。既定24=1.5倍
+input int    InpRrLossMinStars = 1;          // ★2026-11-30追加: 損切(負け)の線に使う水平線の最低の★の数。1=★1の小さい線も損切に使う(現在値に近い線が選ばれる)。2にすると従来どおり
+input bool   InpRrLossUseMsr   = true;       // ★2026-11-30(2回目)追加: 損切の線に、画面のフラクタルの線(H4/H1の最新の抵抗・支持。例「H1 抵抗 3665.80」)も使う
+input int    InpRrMsrStars     = 3;          // ★2026-11-30(2回目)追加: フラクタルの線をパネルに出す時の★の数(表示用。選び方は「現在値に一番近い線」)
 input int    InpRrMinStars   = 2;            // RR候補に使う水平線の最低の★の数(勝ち・負けの線とも)
 input double InpRrLossBufAtr  = 0.0;          // ★2026-11-25追加: RR候補の負け側の余裕(上位足ATRの倍数)。0=負けの線そのまま(見える水平線と同じ距離)。旧: InpLineSlAtr(0.5)を使っていた
 input double InpRrWinBufAtr   = 0.0;          // ★2026-11-25追加: RR候補の勝ち側の余裕(上位足ATRの倍数)。0=勝ちの線そのまま。旧: InpLineTpBufAtr(0.1)を使っていた
@@ -1672,8 +1687,11 @@ bool MsrCalcTf(const int k, const int rates_total, const datetime &time[], const
    return true;
 }
 
+double g_msrLvHi[4] = {EMPTY_VALUE, EMPTY_VALUE, EMPTY_VALUE, EMPTY_VALUE};   // ★2026-11-30(2回目): 時間足ごとの最新の抵抗(高値)・支持(安値)。RRの損切の線の候補用
+double g_msrLvLo[4] = {EMPTY_VALUE, EMPTY_VALUE, EMPTY_VALUE, EMPTY_VALUE};
 void ComputeMsrLayer(const int rates_total, const datetime &time[])
 {
+   for(int q = 0; q < 4; q++) { g_msrLvHi[q] = EMPTY_VALUE; g_msrLvLo[q] = EMPTY_VALUE; }
    double emptyArr[];
    ArrayResize(emptyArr, rates_total);
    ArrayInitialize(emptyArr, EMPTY_VALUE);
@@ -1690,6 +1708,8 @@ void ComputeMsrLayer(const int rates_total, const datetime &time[])
       if(!g_msrShow[k]) continue;
       double lh = EMPTY_VALUE, ll = EMPTY_VALUE;
       if(!MsrCalcTf(k, rates_total, time, first, tmpH, tmpL, lh, ll)) continue;
+      if(g_msrHi[k] != clrNONE) g_msrLvHi[k] = lh;   // 画面に出ている線だけ(色なし=非表示の線は使わない)
+      if(g_msrLo[k] != clrNONE) g_msrLvLo[k] = ll;
       MsrPutBuf(2 * k,     tmpH, rates_total);
       MsrPutBuf(2 * k + 1, tmpL, rates_total);
       if(InpMsrLabels)
@@ -1748,11 +1768,11 @@ double g_pipSize = 0.1;
 
 bool g_rcCapped = false;  // ★2026-11-21(9回目): 勝ちのpips上限(InpRrMaxWinPips)で除いた候補があった
 bool g_rcRelax = false;   // ★2026-11-21(8回目): true=「遠すぎる勝ちの線を除く」制限を外して候補を作る(通常の候補がゼロの時だけ)
-void AddRc(const int dir, const int wi, const int li, const double cur)
+void AddRc(const int dir, const int wi, const int li, const double cur, const double msrP = 0.0, const int msrS = 0)
 {
    double buf = InpRrLossBufAtr * g_hAtrLast;   // ★2026-11-25: 候補のRRは表示している水平線そのままの距離(既定の余裕=0)
    double tpb = InpRrWinBufAtr * g_hAtrLast;
-   double wp = g_imp[wi].price, lp = g_imp[li].price;
+   double wp = g_imp[wi].price, lp = (li >= 0) ? g_imp[li].price : msrP;   // li<0 = フラクタルの線(価格を直接渡す)
    if(!g_rcRelax && InpRrMaxWinAtr > 0.0 && MathAbs(wp - cur) > InpRrMaxWinAtr * g_hAtrLast) return;   // 遠すぎる目標は除く(候補がゼロの時だけ外す)
    double tp, sl, rr;
    if(dir == 1)
@@ -1771,7 +1791,7 @@ void AddRc(const int dir, const int wi, const int li, const double cur)
    ArrayResize(g_rc, g_rcN + 1);
    g_rc[g_rcN].rr = rr;               g_rc[g_rcN].dir = dir;
    g_rc[g_rcN].winP = wp;             g_rc[g_rcN].loseP = lp;
-   g_rc[g_rcN].winS = StarsOf(g_imp[wi].score);   g_rc[g_rcN].loseS = StarsOf(g_imp[li].score);
+   g_rc[g_rcN].winS = StarsOf(g_imp[wi].score);   g_rc[g_rcN].loseS = (li >= 0) ? StarsOf(g_imp[li].score) : msrS;
    g_rc[g_rcN].winPips = MathAbs(tp - cur) / g_pipSize;
    g_rc[g_rcN].losePips = MathAbs(cur - sl) / g_pipSize;
    g_rc[g_rcN].sl = sl;               g_rc[g_rcN].tp = tp;
@@ -1811,6 +1831,39 @@ void BuildRrCandidates(const double cur)
       if((g_imp[n].forced || StarsOf(g_imp[n].score) >= InpRrMinStars) && g_imp[n].price > cur) { up[nu] = n; nu++; }   // ★2026-11-20: forced(最低本数のために追加)も対象
    for(int n = g_impN - 1; n >= 0; n--)
       if((g_imp[n].forced || StarsOf(g_imp[n].score) >= InpRrMinStars) && g_imp[n].price < cur) { dn[nd] = n; nd++; }
+   // ★2026-11-30追加: 損切(負け)側の線は、勝ち側より低い★(InpRrLossMinStars)から選ぶ。勝ち側(up/dn)は従来どおり
+   // ★2026-11-30(2回目)追加: さらにフラクタルの線(コード<0: -(k*2+side)-1。side0=抵抗/1=支持)も候補に加え、現在値に近い順に並べる
+   double upP[], dnP[]; int upL[], dnL[];
+   ArrayResize(upL, g_impN + 8); ArrayResize(dnL, g_impN + 8); ArrayResize(upP, g_impN + 8); ArrayResize(dnP, g_impN + 8);
+   int nuL = 0, ndL = 0;
+   for(int n = 0; n < g_impN; n++)
+   {
+      if(!(g_imp[n].forced || StarsOf(g_imp[n].score) >= InpRrLossMinStars)) continue;
+      if(g_imp[n].price > cur)      { upL[nuL] = n; upP[nuL] = g_imp[n].price; nuL++; }
+      else if(g_imp[n].price < cur) { dnL[ndL] = n; dnP[ndL] = g_imp[n].price; ndL++; }
+   }
+   if(InpRrLossUseMsr)
+      for(int k = 0; k < 4; k++)
+         for(int sd = 0; sd < 2; sd++)
+         {
+            double lv = (sd == 0) ? g_msrLvHi[k] : g_msrLvLo[k];
+            if(lv == EMPTY_VALUE || lv <= 0.0) continue;
+            int code = -(k * 2 + sd) - 1;
+            if(lv > cur)      { upL[nuL] = code; upP[nuL] = lv; nuL++; }
+            else if(lv < cur) { dnL[ndL] = code; dnP[ndL] = lv; ndL++; }
+         }
+   for(int a2 = 1; a2 < nuL; a2++)   // 上側: 価格の小さい方(現在値に近い方)から
+   {
+      double kp = upP[a2]; int kc = upL[a2]; int w3 = a2 - 1;
+      while(w3 >= 0 && upP[w3] > kp) { upP[w3 + 1] = upP[w3]; upL[w3 + 1] = upL[w3]; w3--; }
+      upP[w3 + 1] = kp; upL[w3 + 1] = kc;
+   }
+   for(int a2 = 1; a2 < ndL; a2++)   // 下側: 価格の大きい方(現在値に近い方)から
+   {
+      double kp = dnP[a2]; int kc = dnL[a2]; int w3 = a2 - 1;
+      while(w3 >= 0 && dnP[w3] < kp) { dnP[w3 + 1] = dnP[w3]; dnL[w3 + 1] = dnL[w3]; w3--; }
+      dnP[w3 + 1] = kp; dnL[w3 + 1] = kc;
+   }
    int wl = MathMax(1, InpRrWinLines), ll = MathMax(1, InpRrLossLines);
    if(InpRrNearestOnly) { wl = 1; ll = 1; }   // ★2026-11-25: 一番近い線だけ(利益目標1本・損切1本)
    bool useBuy  = !(InpRrFollowLong && g_ldKnown && g_ld == -1);   // 長期足が下降なら買いは作らない
@@ -1821,11 +1874,11 @@ void BuildRrCandidates(const double cur)
       // 買い: 勝ち=上 / 負け=下
       if(useBuy)
       for(int w = 0; w < MathMin(wl, nu); w++)
-         for(int l = 0; l < MathMin(ll, nd); l++) AddRc(1, up[w], dn[l], cur);
+         for(int l = 0; l < MathMin(ll, ndL); l++) AddRc(1, up[w], dnL[l], cur, dnP[l], InpRrMsrStars);
       // 売り: 勝ち=下 / 負け=上
       if(useSell)
       for(int w = 0; w < MathMin(wl, nd); w++)
-         for(int l = 0; l < MathMin(ll, nu); l++) AddRc(-1, dn[w], up[l], cur);
+         for(int l = 0; l < MathMin(ll, nuL); l++) AddRc(-1, dn[w], upL[l], cur, upP[l], InpRrMsrStars);
    }
    if(g_rcN == 0) return;
    // RRの高い順に並べる
