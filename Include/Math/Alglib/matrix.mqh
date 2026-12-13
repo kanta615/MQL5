@@ -510,15 +510,15 @@ public:
    matrix<double>    Abs(void) const                                    { return(MathAbs(m_matrix)); }
    matrix<double>    Transpose(void) const                              { return(m_matrix.Transpose()); }
    double            Max(void) const                                    { return(m_matrix.Max()); }
-   vector<double>    Max(int axis) const                                { return(m_matrix.Max(axis)); }
+   vector<double>    Max(int axis) const                                { return(m_matrix.Max((ENUM_MATRIX_AXIS)axis)); }
    double            Min(void) const                                    { return(m_matrix.Min()); }
-   vector<double>    Min(int axis) const                                { return(m_matrix.Min(axis)); }
+   vector<double>    Min(int axis) const                                { return(m_matrix.Min((ENUM_MATRIX_AXIS)axis)); }
    double            Mean(void) const                                   { return(m_matrix.Mean()); }
-   vector<double>    Mean(int axis) const                               { return(m_matrix.Mean(axis)); }
+   vector<double>    Mean(int axis) const                               { return(m_matrix.Mean((ENUM_MATRIX_AXIS)axis)); }
    double            Std(void) const                                    { return(m_matrix.Std()); }
-   vector<double>    Std(int axis) const                                { return(m_matrix.Std(axis)); }
-   vector<double>    Sum(int axis) const                                { return(m_matrix.Sum(axis)); }
-   void              Split(ulong &parts[],int axis,matrix<double> &splitted[]) const { m_matrix.Split(parts,axis,splitted); }
+   vector<double>    Std(int axis) const                                { return(m_matrix.Std((ENUM_MATRIX_AXIS)axis,0)); }
+   vector<double>    Sum(int axis) const                                { return(m_matrix.Sum((ENUM_MATRIX_AXIS)axis)); }
+   void              Split(ulong &parts[],int axis,matrix<double> &splitted[]) const { m_matrix.Split(parts,(ENUM_MATRIX_AXIS)axis,splitted); }
    matrix<double>    ToMatrix(void) const                               { return(m_matrix); }
    matrix<double>    TriU(const long diag=0) const                      { return(m_matrix.TriU(diag)); }
    matrix<double>    TriL(const long diag=0) const                      { return(m_matrix.TriL(diag)); }

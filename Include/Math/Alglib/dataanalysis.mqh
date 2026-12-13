@@ -320,7 +320,7 @@ void CBdSS::DSNormalizeC(CMatrixDouble &xy,const int npoints,
    info=1;
 //--- Standartization
    means=tmp.Mean(0);
-   sigmas=tmp.Std(0);
+   sigmas=tmp.Std(AXIS_HORZ);
 //--- calculation
    for(int j=0; j<nvars; j++)
       if(sigmas[j]==0.0)
@@ -8762,7 +8762,7 @@ void CMLPBase::MLPInitPreprocessor(CMultilayerPerceptron &network,
       matrix<double> XY=xy.ToMatrix();
       XY.Resize(ssize,nin+nout);
       means=XY.Mean(0);
-      sigmas=XY.Std(0);
+      sigmas=XY.Std(AXIS_HORZ);
      }
    else
      {
@@ -8858,7 +8858,7 @@ void CMLPBase::MLPInitPreprocessorSparse(CMultilayerPerceptron &network,
    if(ssize>0)
      {
       means=dense_xy.Mean(0);
-      sigmas=dense_xy.Std(0);
+      sigmas=dense_xy.Std(AXIS_HORZ);
      }
    else
      {

@@ -19978,7 +19978,7 @@ void CFitSphere::FitSphereInternal(CMatrixDouble &XY,int npoints,
    vmin=xy.Min(0)+0;
    vmax=xy.Max(0)+0;
    cx=xy.Mean(0);
-   std=xy.Std(0);
+   std=xy.Std(AXIS_HORZ);
    spread=(vmax-vmin).Max();
    rlo=std.Min();
    rhi=std.Max();
